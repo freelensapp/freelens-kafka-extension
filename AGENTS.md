@@ -7,7 +7,7 @@
 
 ## Toolchain and Commands
 
-The extension targets the Freelens v2 extension API (`engines.freelens: ^2.0.0`) and is built with the stack of
+The extension targets the Freelens v2 extension API (`engines.freelens: ^2.1.0`) and is built with the stack of
 Freelens itself: Node from `mise.toml` (locked in `mise.lock`, mirrored by `.nvmrc`), pnpm through Corepack at the
 version of `packageManager`, and the library versions of the Freelens catalog. `@freelensapp/extensions` is pinned
 exactly to the nightly the port is checked against.
