@@ -119,7 +119,6 @@ definition and confirms, **then** the new version appears in the subject detail.
   username either (the persisted `username` was not mapped to the request), so basic auth never
   worked. The packaged E2E fixture now requires basic auth.
 
-
 ## Verification Evidence
 
 | Requirement range        | Evidence                                                                                                                                                                                                                    |

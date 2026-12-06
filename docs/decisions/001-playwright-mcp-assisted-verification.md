@@ -19,6 +19,7 @@ explicitly describes this as the manual/agent counterpart to existing integratio
 coverage gaps into deterministic tests.
 
 A local pilot against Freelens 1.10.3 demonstrated:
+
 - CDP attach in **44 ms**;
 - navigation from `/welcome` to the catalog;
 - exact selection of `kind-kind`;

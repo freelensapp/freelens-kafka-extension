@@ -111,6 +111,7 @@ the page calls the `reachability` IPC, which **TCP-probes** each bootstrap's fir
 
 Opening Overview or explicitly reconnecting Settings picks a connection strategy
 (`chooseStrategy(source, pcReachable)`):
+
 - **port-forward** — Strimzi (brokers are pods): one `kubectl port-forward` per broker pod, run with
   the host's kubectl and environment for the cluster (`Main.Shell.getKubectlPath` /
   `getEnvironment`), so it goes through Freelens's proxy with the identity of the cluster's
@@ -150,6 +151,7 @@ context and never emits endpoint, credential, Secret or topic-name values.
 > inside its hashed one (`[class*="_KafkaClusterTable_"]`).
 
 KinD fixtures:
+
 - `pnpm kind:disc:up` / `kind:disc:down` — Strimzi CR + pause pods: discovery **list** only.
 - `pnpm kind:univ:up` / `kind:univ:down` — non-Strimzi/external fixture (workload `env` + `envFrom` ConfigMap → MSK, plus a `redpanda` Service): universal-discovery **list**.
 - `pnpm kind:real:up` / `kind:real:down` — a real single-broker `apache/kafka` (Strimzi-style,

@@ -22,6 +22,7 @@ The v3 proposal removes that duplication.
 ## Decision
 
 Use two distinct navigation levels, each with one responsibility:
+
 1. **Freelens sidebar children** select stable Kafka resource areas for the current Kafka cluster.
 2. **Page tabs** select views of the entity currently open.
 
@@ -62,6 +63,7 @@ effective connection target rather than a cryptographically verified cluster ide
 technical distinction does not need to leak into normal navigation.
 
 Rules for scaling:
+
 - Add only stable resource domains to the sidebar.
 - Do not add individual Kafka clusters, topics, groups or brokers to the sidebar.
 - Keep the primary set to roughly 5–7 entries; lower-frequency future capabilities can be grouped or
@@ -74,6 +76,7 @@ Overview is a real selected-cluster page, not a placeholder. It provides a conci
 summary while the resource pages retain their detailed tables.
 
 The first implementation includes:
+
 - Kafka cluster health derived from unavailable and under-replicated partitions;
 - broker count and active controller;
 - topic and partition totals;
@@ -90,6 +93,7 @@ continuous polling by default and MUST remain read-only.
 
 Brokers is a real cluster-scoped inventory page. Its first implementation uses the broker metadata
 already returned by `describeCluster()` and includes:
+
 - broker node ID;
 - controller role;
 - advertised host;
@@ -133,6 +137,7 @@ selected Topic or Consumer Group owns its internal tabs.
 ## Kafka Cluster Selector
 
 The v3 mockup adds a **Kafka cluster** selector to every cluster-scoped resource page:
+
 - Overview
 - Topics
 - Consumer Groups
@@ -171,6 +176,7 @@ Producing messages is technically feasible through KafkaJS and belongs in the To
 explicit header action, not as a sidebar entry or passive tab.
 
 Recommended flow:
+
 1. Click **Produce message** from one Topic.
 2. Open a dedicated page with the Kafka cluster and topic locked in its header.
 3. Edit key, value, headers and optional partition using native controls and Monaco editors.
@@ -290,6 +296,7 @@ secondary panel and other menu entries remain hidden until functional.
 ## Accepted Decisions
 
 The implementation basis is **v3**, specifically:
+
 1. nested Kafka resource entries in the Freelens sidebar;
 2. tabs only for views of a selected Topic, Group or Broker;
 3. Kafka cluster selector on resource pages, backed internally by `targetId`;

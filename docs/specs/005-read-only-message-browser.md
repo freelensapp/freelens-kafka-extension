@@ -240,6 +240,7 @@ Tail requirements `REQ-069`–`REQ-071` remain unimplemented and keep SPEC-005 i
 
 Evidence: the full suite passes 18 files / 91 tests; typecheck, Biome/Prettier and Knip pass.
 Packaged Freelens 1.10.3 E2E passes three Tail-related tests:
+
 - `tails new records and stops without late updates` (REQ-069/070): tail starts, 2 new records arrive
   on partition 0, high-watermark advances, tail stops; no late event after 3.5 s proves no leaked
   session.
@@ -265,6 +266,7 @@ Evidence: `pnpm itest:messages` (disposable Docker Kafka) extended with a Tail-p
 3 independent `connectDirect` / `browseMessages` / `disconnect` cycles matching the IPC handler
 pattern — reports `groups=0` before and after, proving no consumer-group creation or offset commit
 during polling. Full output:
+
 ```text
 MESSAGE_BROWSE_OK records=4 range=0-4 groups=0
 TAIL_POLL_OK polls=3 final_cursor=4 groups=0

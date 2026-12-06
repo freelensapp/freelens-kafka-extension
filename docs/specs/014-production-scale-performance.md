@@ -21,6 +21,7 @@ AKHQ feels substantially faster because it keeps cluster clients alive, reuses s
 paginates large collections and separates initial list rendering from enrichment work.
 
 SPEC-014 changes the loading architecture so that:
+
 - opening Kafka does not imply an automatic Kubernetes-wide scan;
 - a previously saved cluster catalog is available immediately;
 - selecting a cluster creates a bounded reusable read session;
@@ -107,6 +108,7 @@ worker on the same authorized production-scale target.
 | Complete aggregate health        | 3 brokers, 1,096 topics |               112.2 s total |
 
 The request shape explains the duration:
+
 - KafkaJS 2.2.4 `admin.fetchOffsets({ groupId })` supports one group per call and performs a
   `FindCoordinator` followed by `OffsetFetch`; scanning 1,135 groups can therefore require roughly
   twice that many protocol requests before retries.
@@ -131,6 +133,7 @@ coverage while reporting scan duration, timestamp and partial-coverage semantics
 ### Shared renderer path
 
 Every resource page using `useKafkaResourcePage` currently performs this dependency chain:
+
 1. Read or load discovery for the active Kubernetes cluster.
 2. Resolve or restore the selected Kafka target.
 3. Read or load the selected target Overview.
@@ -138,6 +141,7 @@ Every resource page using `useKafkaResourcePage` currently performs this depende
 5. Start the page-specific request, when applicable.
 
 Consequences:
+
 - Topics, Consumer Groups, Brokers and ACLs cannot become useful before discovery and Overview.
 - Schema Registry and Kafka Connect still pay discovery/Overview even though their data comes from
   independent HTTP endpoints.
@@ -147,6 +151,7 @@ Consequences:
 ### Main-process connection path
 
 Each Kafka IPC handler currently:
+
 1. creates a Kubernetes reader;
 2. chooses Direct or Strimzi port-forward strategy;
 3. resolves security again;
@@ -302,6 +307,7 @@ rescan; a full scan is a fallback, not normal navigation.
 
 `KafkaSessionManager` owns reusable sessions keyed by Kubernetes context, target identity and
 security-generation. Defaults:
+
 - at most 3 live target sessions;
 - 5-minute idle timeout;
 - LRU eviction;
@@ -571,6 +577,7 @@ runs and records P95 where an automated repeated test is practical.
 | Tail poll after active session acquisition               |                2 s |                 2 s |
 
 Additional hard gates:
+
 - zero Kubernetes API calls during ordinary navigation after profile establishment;
 - no more than one connection/profile setup concurrently per target key;
 - no more than 100 mounted rows in Topics or Consumer Groups;
@@ -851,12 +858,13 @@ SC-103-SC-111.
 Measure protocol request counts as well as wall-clock time before changing behavior. Introduce
 typed seams for group-offset and high-watermark reads so optimized and fallback implementations can
 be tested against the same contract.
+
 - [x] **T001 [Plan:11.1]** Extend `test/e2e/performance-timing.real.ts` and performance evidence DTOs
-  with FindCoordinator, OffsetFetch and ListOffsets counts, phase timings, scan window and coverage.
+      with FindCoordinator, OffsetFetch and ListOffsets counts, phase timings, scan window and coverage.
 - [x] **T002 [P] [Plan:11.2]** Add a typed read-only offset-batch contract beside
-  `src/main/kafka/cluster-health.ts`, without exposing KafkaJS private objects to callers.
+      `src/main/kafka/cluster-health.ts`, without exposing KafkaJS private objects to callers.
 - [x] **T003 [P] [Plan:11.3]** Add deterministic supporting/unsupported/partial-failure protocol
-  fixtures and capture the current per-group/per-topic request baseline.
+      fixtures and capture the current per-group/per-topic request baseline.
 
 **Completed 2026-08-21**: `performance-timing.real.ts` now reports sanitized logical protocol
 counts for the current KafkaJS path: `fetchOffsets` contributes one coordinator lookup plus one
@@ -873,14 +881,15 @@ REQ-183-REQ-187 and SC-104/SC-105 remain open until the optimized path is implem
 
 Remove the known 39.6-second topic-by-topic phase first because it has a smaller compatibility
 surface and does not change aggregate-lag semantics.
+
 - [x] **T004 [Plan:12.1]** Build one high-only ListOffsets input from topic metadata and committed
-  partitions, grouped by leader broker and bounded request-size chunks.
+      partitions, grouped by leader broker and bounded request-size chunks.
 - [x] **T005 [Plan:12.2]** Implement the batch adapter with normalized per-topic/partition results;
-  retain the existing public KafkaJS path as a bounded correctness fallback.
+      retain the existing public KafkaJS path as a bounded correctness fallback.
 - [x] **T006 [P] [Plan:12.3]** Add unit/protocol tests for multi-broker routing, leader changes,
-  missing partitions, partial broker failure, zero low-offset reads and request-count bounds.
+      missing partitions, partial broker failure, zero low-offset reads and request-count bounds.
 - [x] **T007 [Plan:12.4]** Run three authorized read-only measurements and record median/P95 phase
-  duration plus before/after request counts.
+      duration plus before/after request counts.
 
 **Completed 2026-08-21**: the cold KafkaJS batch path now registers all participating topics with
 one metadata refresh, groups/chunks committed partitions through the typed high-only seam and falls
@@ -905,16 +914,17 @@ Exit: REQ-183, REQ-184 and the watermark portion of REQ-187 pass; SC-104 is gree
 
 Add a narrow protocol adapter for capabilities KafkaJS 2.2.4 does not expose. The optimized path is
 used only after negotiation; unsupported brokers keep the complete existing behavior.
+
 - [x] **T008 [Plan:13.1]** Implement codecs/adapters for multi-key FindCoordinator and multi-group
-  OffsetFetch using broker-negotiated API versions, with no write-capable API surface.
+      OffsetFetch using broker-negotiated API versions, with no write-capable API surface.
 - [x] **T009 [Plan:13.2]** Cache capability decisions per Kafka session/security generation and
-  group IDs by coordinator without repeated discovery.
+      group IDs by coordinator without repeated discovery.
 - [x] **T010 [Plan:13.3]** Add configurable bounded chunks for coordinator keys and groups; merge
-  responses into the existing `ConsumerGroupOffsetIndex` contract.
+      responses into the existing `ConsumerGroupOffsetIndex` contract.
 - [x] **T011 [Plan:13.4]** Fall back once on unsupported version, oversized request, coordinator
-  movement or adapter incompatibility while preserving completed batches and avoiding retry storms.
+      movement or adapter incompatibility while preserving completed batches and avoiding retry storms.
 - [x] **T012 [P] [Plan:13.5]** Test supported, unsupported, mixed coordinator, rebalance and partial
-  error matrices; prove exact equality with the existing KafkaJS result on the same fixtures.
+      error matrices; prove exact equality with the existing KafkaJS result on the same fixtures.
 
 **Completed 2026-08-21**: a private, runtime-whitelisted transport exposes only read-only
 FindCoordinator v4 and OffsetFetch v8. Per-session negotiation verifies the full broker-supported
@@ -949,16 +959,17 @@ wire path.
 
 Keep complete global lag off the first-use Overview path and make one worker own all compatible
 group/topic index work for a target.
+
 - [x] **T013 [Plan:14.1]** Add one cancellable aggregate-health worker per
-  context/target/security-generation and coalesce Overview, Topic Consumers and group enrichment.
+      context/target/security-generation and coalesce Overview, Topic Consumers and group enrichment.
 - [x] **T014 [Plan:14.2]** Preserve a monotonic known-lag lower bound, unavailable counts, coverage,
-  scan start/end timestamps and last complete result throughout background refresh.
+      scan start/end timestamps and last complete result throughout background refresh.
 - [x] **T015 [Plan:14.3]** Persist only the bounded aggregate DTO per target through the host-managed
-  store; explicitly exclude group IDs, topic names, offsets, credentials and source values.
+      store; explicitly exclude group IDs, topic names, offsets, credentials and source values.
 - [x] **T016 [Plan:14.4]** Define TTL, stale rendering, explicit Refresh, auto-refresh, settings
-  generation, target removal, context switch and extension shutdown invalidation behavior.
+      generation, target removal, context switch and extension shutdown invalidation behavior.
 - [x] **T017 [P] [Plan:14.5]** Add lifecycle/request-count tests for cold, warm, restart, concurrent
-  subscribers, cancellation, stale failure and LRU cleanup.
+      subscribers, cancellation, stale failure and LRU cleanup.
 
 **Completed 2026-08-24**: Main now owns one cancellable aggregate-health worker per opaque
 context/target/security generation. Concurrent Health callers multicast progress through one worker;
@@ -998,16 +1009,17 @@ completion to become useful.
 
 Replace weighted global percentages with information that directly answers what is running and how
 much of that phase remains.
+
 - [x] **T018 [Plan:15.1]** Display phase-local percentage (`completed / total`) and keep the overall
-  operation as a named state rather than a misleading numeric total.
+      operation as a named state rather than a misleading numeric total.
 - [x] **T019 [Plan:15.2]** Add a pure smoothed-throughput ETA estimator with warm-up threshold,
-  confidence/stall suppression and deterministic clock tests.
+      confidence/stall suppression and deterministic clock tests.
 - [x] **T020 [Plan:15.3]** Collapse background health into a compact non-blocking status once
-  topology is ready; retain detailed counts on expansion and accessible live announcements.
+      topology is ready; retain detailed counts on expansion and accessible live announcements.
 - [x] **T021 [Plan:15.4]** Label metadata cache age, topology freshness, aggregate-lag timestamp and
-  coverage separately; distinguish exact lag from a `>=` lower bound.
+      coverage separately; distinguish exact lag from a `>=` lower bound.
 - [x] **T022 [P] [Plan:15.5]** Add packaged desktop/compact regressions for progress accuracy, ETA,
-  cached/stale states, partial errors and no layout shift/overflow.
+      cached/stale states, partial errors and no layout shift/overflow.
 
 **Completed 2026-08-25**: progress is phase-local and reports explicit known-empty phases as `0/0`.
 The pure estimator smooths measured throughput, waits for sufficient samples, suppresses uncertain
@@ -1038,16 +1050,17 @@ Exit: REQ-190, the UI portion of REQ-191 and SC-109/SC-110 pass.
 
 Verify the complete lossless path, fallback path and perceived performance before changing SPEC
 status.
+
 - [x] **T023 [Plan:16.1]** Run full type, lint, Knip, unit, protocol, security, clean production
-  build, packaged smoke and all Freelens 1.10.3 Playwright/Jest scenarios.
+      build, packaged smoke and all Freelens 1.10.3 Playwright/Jest scenarios.
 - [x] **T024 [Plan:16.2]** Run three sanitized authorized read-only cold/warm measurements with API
-  versions, request counts, phase timing, coverage and median/P95 evidence.
+      versions, request counts, phase timing, coverage and median/P95 evidence.
 - [x] **T025 [Plan:16.3]** Repeat pinned same-target AKHQ GET timings and compare first useful paint;
-  document that AKHQ has no directly equivalent complete-global-lag endpoint where applicable.
+      document that AKHQ has no directly equivalent complete-global-lag endpoint where applicable.
 - [x] **T026 [Plan:16.4]** Exercise forced compatibility fallback and prove complete result equality,
-  bounded load and no writes.
+      bounded load and no writes.
 - [x] **T027 [Plan:16.5]** Update performance evidence, release notes and requirement mapping; request
-  and record final user approval only after SC-103-SC-111 pass.
+      and record final user approval only after SC-103-SC-111 pass.
 
 **Verified 2026-09-01 after all executable gates passed and the user explicitly approved.** The committed sanitized evidence is
 [`spec-014-slice-16.json`](../performance/spec-014-slice-16.json). Three independent authorized

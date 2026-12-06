@@ -79,6 +79,7 @@ When a specification moves from `Implementing` → `Verified` (or `Verified` →
 ## Future Automated Agents
 
 When implementing this in CI/CD or agent-based workflows:
+
 1. **Detect Spec Completion**: Listen for a commit touching `docs/specs/SPEC-NNN.md` with status change `Implementing` → `Verified`.
 2. **Run This Checklist**: Validate all items are done before allowing merge.
 3. **Auto-Update Roadmap Files**: If human forgets, bot can auto-apply steps 3–4 on a new commit (pre-approval by human is recommended).
