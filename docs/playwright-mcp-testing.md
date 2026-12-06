@@ -42,6 +42,7 @@ This does not relax [`TESTING-SAFETY.md`](../TESTING-SAFETY.md). Never use a gen
 select the exact approved context.
 
 Environment overrides:
+
 - `FREELENS_APP_BINARY` — packaged Freelens 2 executable (the extension needs Freelens >= 2.1.0).
 - `MCP_KUBECONFIG` — the kubeconfig to copy the context from: the lab's (default) or the demo's; any other
   only with `ALLOW_REAL_READ_ONLY=1`.
@@ -58,6 +59,7 @@ code --add-mcp '{"name":"playwright-freelens-kafka","command":"npx","args":["-y"
 ```
 
 Equivalent client-local configuration is acceptable. Do not add:
+
 - `--allow-unrestricted-file-access`;
 - persistent storage export;
 - network/storage/devtools/vision capabilities unless a spec explicitly requires and reviews them;
@@ -69,6 +71,7 @@ actual guardrails.
 ## 3. Frame-aware workflow
 
 Freelens has two surfaces:
+
 - **Top page:** catalog, welcome, preferences and extensions (`https://renderer.freelens.app:*`).
 - **Cluster frame:** sidebar, Kafka resource pages and secondary Connection Settings Drawer
   (`#cluster-frame-<entityId>` → `https://<entityId>.renderer.freelens.app:*`).
@@ -79,6 +82,7 @@ row, then operate in the iframe containing `[data-testid=cluster-sidebar]`.
 ## 4. Kafka exploratory scenario
 
 Record pass/fail/blocked and evidence for the relevant steps:
+
 1. **Extension install/reload (top page)**
    - Install the newest `freelensapp-kafka-extension-*.tgz`, or the checkout folder (Extensions page, in place).
    - Confirm Enabled; collect extension-scoped console errors.
@@ -109,6 +113,7 @@ MCP can replace ad hoc manual clicking, repeated selector reconnaissance and tem
 It can provide evidence while a scenario is still evolving.
 
 MCP cannot replace:
+
 - type/lint/unit gates;
 - protocol/kind integration tests;
 - clean-state packaged-app Playwright assertions;

@@ -267,6 +267,7 @@ authorized read-only runs; the evidence is in
 ## Development
 
 The repository is developed spec-first, with the specs in the repository:
+
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — design, decisions, roadmap.
 - [Spec index](./docs/specs/README.md) — globally unique requirements,
   lifecycle and verification status, one spec per feature in
@@ -354,6 +355,7 @@ corepack pnpm demo:down    # deletes the demo cluster and the Docker broker
 ```
 
 What you get:
+
 - A dedicated kind cluster `freelens-kafka-demo` (context
   `kind-freelens-kafka-demo`) whose kubeconfig is a file of its own,
   `.demo/kubeconfig`: add it to Freelens (Preferences, Kubernetes, sync a
@@ -398,6 +400,7 @@ once with `corepack pnpm lab:up` (`lab:status`, `lab:down`); every script
 names that file and its context, refuses anything else, and leaves your
 kubeconfig unchanged (see [TESTING-SAFETY.md](./TESTING-SAFETY.md)). To see
 the lab in Freelens, add `.lab/kubeconfig` in Preferences, Kubernetes.
+
 - **Discovery only** (populate the Overview table, no real brokers): deploy
   the Strimzi CRD and sample `Kafka` fixtures used by the tests:
 

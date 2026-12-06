@@ -111,7 +111,6 @@ confirm, **then** the connector is removed from the list.
   either (the persisted `username` was not mapped to the request), so basic auth never worked. The
   packaged E2E fixture now requires basic auth.
 
-
 ## Verification Evidence
 
 | Requirement range                | Evidence                                                                                                                                                                        |
