@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { untilEveryBroker } from "./every-broker";
 import { KafkaConnection } from "./kafka-connection";
 
 import type { KafkaReadCluster } from "./message-fetch";
+
+vi.mock("./every-broker", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./every-broker")>();
+  return { ...original, untilEveryBroker: vi.fn(original.untilEveryBroker) };
+});
 
 describe("KafkaConnection read cluster lifecycle", () => {
   it("waits for a pending read cluster and disconnects it exactly once", async () => {
@@ -128,5 +134,107 @@ describe("KafkaConnection.deleteTopics", () => {
     await expect(connection.deleteTopics([])).rejects.toThrow("at least one topic name is required");
     await expect(connection.deleteTopics([""])).rejects.toThrow("at least one topic name is required");
     expect(admin.connect).not.toHaveBeenCalled();
+  });
+});
+
+describe("KafkaConnection changes that every broker has to apply", () => {
+  const unknownTopic = () =>
+    Object.assign(new Error("This server does not host this topic-partition"), { type: "UNKNOWN_TOPIC_OR_PARTITION" });
+
+  /** A connection to three brokers; the last one shows the change at the third time it is asked. */
+  async function connect(answer: (nodeId: string, shows: boolean, topics: string[]) => unknown) {
+    const connection = await KafkaConnection.connect({ bootstrap: "127.0.0.1:1" });
+    const asked: Record<string, number> = { "1": 0, "2": 0, "3": 0 };
+    const topicsAsked = new Set<string>();
+    const ask = async (nodeId: string, topics: string[] = []) => {
+      asked[nodeId] += 1;
+      for (const topic of topics) topicsAsked.add(topic);
+      return answer(nodeId, nodeId !== "3" || asked[nodeId] >= 3, topics);
+    };
+    const admin = {
+      connect: vi.fn(async () => undefined),
+      disconnect: vi.fn(async () => undefined),
+      deleteTopics: vi.fn(async ({ topics }: { topics: string[] }) => {
+        if (topics[0] === "missing") throw unknownTopic();
+      }),
+      createAcls: vi.fn(async () => undefined),
+      deleteAcls: vi.fn(async () => undefined),
+    };
+    const internals = connection as unknown as { kafka: unknown; messageCluster: unknown };
+    internals.kafka = { admin: () => admin };
+    internals.messageCluster = {
+      refreshMetadata: async () => undefined,
+      getNodeIds: () => Object.keys(asked),
+      findBroker: async ({ nodeId }: { nodeId: string }) => ({
+        metadata: (topics: string[]) => ask(nodeId, topics),
+        describeAcls: () => ask(nodeId),
+      }),
+    };
+    return { connection, admin, asked, topicsAsked };
+  }
+
+  const listsTopicUntilItShows = (_nodeId: string, shows: boolean) => {
+    if (shows) throw unknownTopic();
+    return {};
+  };
+
+  it("answers a topic deletion when no broker lists the topic", async () => {
+    const { connection, asked, topicsAsked } = await connect(listsTopicUntilItShows);
+
+    await expect(connection.deleteTopic("orders")).resolves.toEqual({ topic: "orders" });
+
+    expect(asked).toEqual({ "1": 1, "2": 1, "3": 3 });
+    expect([...topicsAsked]).toEqual(["orders"]);
+    expect(vi.mocked(untilEveryBroker).mock.lastCall?.[2]).toEqual({ timeoutMs: 10_000 });
+  });
+
+  it("answers a batch when no broker lists the last topic it deleted", async () => {
+    const { connection, asked, topicsAsked } = await connect(listsTopicUntilItShows);
+
+    await expect(connection.deleteTopics(["orders", "payments", "missing"])).resolves.toMatchObject({
+      deleted: ["orders", "payments"],
+      failed: [{ topic: "missing" }],
+    });
+
+    expect(asked).toEqual({ "1": 1, "2": 1, "3": 3 });
+    expect([...topicsAsked]).toEqual(["payments"]);
+    // Half a second more for each of the two topics that are deleted.
+    expect(vi.mocked(untilEveryBroker).mock.lastCall?.[2]).toEqual({ timeoutMs: 11_000 });
+  });
+
+  it("asks no broker when the batch deleted nothing", async () => {
+    const { connection, asked } = await connect(listsTopicUntilItShows);
+
+    await expect(connection.deleteTopics(["missing"])).resolves.toMatchObject({ deleted: [] });
+
+    expect(asked).toEqual({ "1": 0, "2": 0, "3": 0 });
+  });
+
+  const acl = {
+    resourceType: "TOPIC",
+    resourceName: "orders",
+    patternType: "LITERAL",
+    principal: "User:ops",
+    host: "*",
+    operation: "READ",
+    permissionType: "ALLOW",
+  };
+
+  it("answers the creation of an ACL when every broker shows the rule", async () => {
+    const { connection, admin, asked } = await connect((_nodeId, shows) => ({ resources: shows ? [{}] : [] }));
+
+    await connection.createAcl(acl);
+
+    expect(admin.createAcls).toHaveBeenCalledOnce();
+    expect(asked).toEqual({ "1": 1, "2": 1, "3": 3 });
+  });
+
+  it("answers the deletion of an ACL when no broker shows the rule", async () => {
+    const { connection, admin, asked } = await connect((_nodeId, shows) => ({ resources: shows ? [] : [{}] }));
+
+    await connection.deleteAcl(acl);
+
+    expect(admin.deleteAcls).toHaveBeenCalledOnce();
+    expect(asked).toEqual({ "1": 1, "2": 1, "3": 3 });
   });
 });

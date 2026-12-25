@@ -107,6 +107,9 @@ resource name to confirm, **then** the rule is removed from the list.
   "ALL": Kafka has an operation named `ALL`, so the operation filter listed `ALL` twice and could not
   show the rules whose operation is `ALL` alone (found in the Freelens 2 port, SPEC-019).
 
+- **2026-12-25** — The refresh of REQ-143 reads the list once every broker has applied the change (SPEC-009, REQ-234):
+  with three brokers the list read at once often missed the rule just created or still had the one just deleted.
+
 ## Traceability
 
 | Requirement | Implementation                                                                        | Evidence                                                                                                              |

@@ -1,8 +1,9 @@
 import { type Admin, Kafka, logLevel, type SASLOptions } from "kafkajs";
 import { splitBootstrap } from "../../common/reachability";
-import { fetchAcls, probeAclSupport } from "./acl";
+import { createAcl, deleteAcl, fetchAcls, type KafkaAclWriteInput, probeAclSupport, toKafkaAclFilter } from "./acl";
 import { fetchBrokerConfig } from "./broker-config";
 import { fetchClusterHealth } from "./cluster-health";
+import { topicGone, untilEveryBroker } from "./every-broker";
 import {
   ConsumerGroupOffsetIndex,
   fetchConsumerGroupDetail,
@@ -11,7 +12,12 @@ import {
 } from "./group-fetch";
 import { KafkaGroupOffsetBatchReader } from "./group-offset-batch";
 import { fetchTopicSizes } from "./log-dirs";
-import { browseMessagesWithCluster, createKafkaJsReadCluster, type KafkaReadCluster } from "./message-fetch";
+import {
+  browseMessagesWithCluster,
+  createKafkaJsReadCluster,
+  type KafkaReadBroker,
+  type KafkaReadCluster,
+} from "./message-fetch";
 import { fetchHighWatermarks, type OffsetBatchPartition } from "./offset-batch";
 import { PortForwardManager } from "./port-forward-manager";
 import { createDirectSocketFactory, createRedirectSocketFactory } from "./redirect";
@@ -60,6 +66,10 @@ export interface ClusterOverview {
   topics: string[];
   aclsAvailable: boolean;
 }
+
+/** How long to wait for the brokers to apply a change, and how much longer for each topic of a batch: they delete one after another. */
+const APPLY_TIMEOUT_MS = 10_000;
+const APPLY_TIMEOUT_PER_TOPIC_MS = 500;
 
 /**
  * Owns the full Main-side connection lifecycle: opens per-broker port-forwards,
@@ -368,6 +378,20 @@ export class KafkaConnection {
     return result;
   }
 
+  async createAcl(acl: KafkaAclWriteInput): Promise<void> {
+    await createAcl(this.kafka.admin(), acl);
+    await this.untilEveryBroker(
+      async (broker) => (await broker.describeAcls(toKafkaAclFilter(acl))).resources.length > 0,
+    );
+  }
+
+  async deleteAcl(acl: KafkaAclWriteInput): Promise<void> {
+    await deleteAcl(this.kafka.admin(), acl);
+    await this.untilEveryBroker(
+      async (broker) => (await broker.describeAcls(toKafkaAclFilter(acl))).resources.length === 0,
+    );
+  }
+
   /** Read one bounded partition window directly through Kafka Fetch, without a consumer group. */
   browseMessages(
     request: Pick<
@@ -439,10 +463,11 @@ export class KafkaConnection {
     await admin.connect();
     try {
       await admin.deleteTopics({ topics: [topic] });
-      return { topic };
     } finally {
       await admin.disconnect();
     }
+    await this.untilEveryBroker((broker) => topicGone(broker, topic));
+    return { topic };
   }
 
   /**
@@ -464,10 +489,16 @@ export class KafkaConnection {
           result.failed.push({ topic, error: error instanceof Error ? error.message : String(error) });
         }
       }
-      return result;
     } finally {
       await admin.disconnect();
     }
+    // A broker applies the deletions in the order they were made: without the last topic, it is without the others too.
+    const last = result.deleted.at(-1);
+    if (last) {
+      const timeoutMs = APPLY_TIMEOUT_MS + APPLY_TIMEOUT_PER_TOPIC_MS * result.deleted.length;
+      await this.untilEveryBroker((broker) => topicGone(broker, last), timeoutMs);
+    }
+    return result;
   }
 
   async resetOffsets(
@@ -523,6 +554,14 @@ export class KafkaConnection {
       return;
     }
     this.disconnectListeners.push(listener);
+  }
+
+  /** Wait until every broker shows a change that Kafka has answered, so that the page reads it back (SPEC-009 REQ-234). */
+  private untilEveryBroker(
+    applied: (broker: KafkaReadBroker) => Promise<boolean>,
+    timeoutMs = APPLY_TIMEOUT_MS,
+  ): Promise<void> {
+    return untilEveryBroker(() => this.getMessageCluster(), applied, { timeoutMs });
   }
 
   private async getMessageCluster(): Promise<KafkaReadCluster> {
