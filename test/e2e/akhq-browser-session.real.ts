@@ -162,7 +162,8 @@ async function main(): Promise<void> {
   assertLockOwner(lockPath, sessionId);
   failurePhase = "discovery";
   const reader = createKubeReader({ context });
-  const target = selectSingleAuthorizedTarget(await discoverAllKafkas(reader), targetHost, matchesHost);
+  const { kafkas } = await discoverAllKafkas(reader);
+  const target = selectSingleAuthorizedTarget(kafkas, targetHost, matchesHost);
   throwIfStopRequested();
   failurePhase = "credentials";
   const credentials =

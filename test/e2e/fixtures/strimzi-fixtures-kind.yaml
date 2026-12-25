@@ -1,6 +1,6 @@
 # Discovery test fixtures for kind. Objects only — the pods do NOT need to run
 # (discovery just reads their metadata), so image/readiness are irrelevant.
-apiVersion: kafka.strimzi.io/v1beta2
+apiVersion: kafka.strimzi.io/v1
 kind: Kafka
 metadata:
   name: my-cluster

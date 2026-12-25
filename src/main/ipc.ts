@@ -26,6 +26,7 @@ import {
   type KafkaConnectCreateRequest,
   type KafkaConnectDetailRequest,
   type KafkaConnectRequest,
+  type KafkaDiscoveryDto,
   type MessageBrowseRequest,
   type OverviewRequest,
   type ProduceRequest,
@@ -357,15 +358,15 @@ export class KafkaIpcMain extends Main.Ipc {
         this.progress.get(senderKey(event), request?.operationId, request?.after) ?? null,
     );
 
-    this.handle(KAFKA_IPC.discover, async (event, request: DiscoverRequest) => {
+    this.handle(KAFKA_IPC.discover, async (event, request: DiscoverRequest): Promise<KafkaDiscoveryDto> => {
       const reader = createReader(request);
       const report = createProgressReporter({
         operationId: request.operationId,
         operation: "discovery",
         emit: (progress) => this.publishProgress(event, progress),
       });
-      const discovered = await discoverAllKafkas(reader, request.namespace, report);
-      return discovered.map(toDiscoveredKafkaInfo);
+      const { kafkas, strimziError } = await discoverAllKafkas(reader, request.namespace, report);
+      return { kafkas: kafkas.map(toDiscoveredKafkaInfo), strimziError };
     });
 
     this.handle(KAFKA_IPC.reachability, async (_event, request: ReachabilityRequest) => {

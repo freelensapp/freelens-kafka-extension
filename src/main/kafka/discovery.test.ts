@@ -9,6 +9,7 @@ import {
   parseKafkaServices,
   parseStrimziKafka,
 } from "./discovery";
+import { UnsupportedVersionError } from "./served-version";
 
 import type { KubeObject, KubeReader, KubeSecret } from "./kube-reader";
 
@@ -337,7 +338,7 @@ describe("discoverWorkloadKafkas", () => {
 
 describe("discoverAllKafkas", () => {
   it("merges sources and drops in-cluster duplicates", async () => {
-    const all = await discoverAllKafkas(
+    const { kafkas: all, strimziError } = await discoverAllKafkas(
       fakeReader({
         crs: [kafkaCr],
         pods: brokerPods,
@@ -371,6 +372,40 @@ describe("discoverAllKafkas", () => {
     expect(all.some((k) => k.source === "service" && k.name.startsWith("my-cluster"))).toBe(false);
     expect(all.some((k) => k.source === "workload" && k.bootstrap.includes("amazonaws.com"))).toBe(true);
     expect(all.some((k) => k.source === "workload" && k.bootstrap.includes("my-cluster-kafka-bootstrap"))).toBe(false);
+    expect(strimziError).toBeUndefined();
+  });
+
+  // What the other sources find on a cluster whose Strimzi resources cannot be read.
+  const otherSources: FakeData = {
+    services: [{ metadata: { name: "redpanda", namespace: "data" }, spec: { ports: [{ name: "kafka", port: 9092 }] } }],
+    workloads: [
+      deployment("app", "apps", [
+        { name: "KAFKA_BOOTSTRAP_SERVERS", value: "b-1.x.kafka.eu-west-1.amazonaws.com:9094" },
+      ]),
+    ],
+  };
+
+  it("lists the other sources, and says why Strimzi is missing, when no version it reads is served", async () => {
+    const reader = fakeReader(otherSources);
+    reader.listCustomResources = async (ref) => {
+      throw new UnsupportedVersionError(ref, ["v2"]);
+    };
+
+    const { kafkas, strimziError } = await discoverAllKafkas(reader);
+
+    expect(kafkas.map((kafka) => kafka.source)).toEqual(["service", "workload"]);
+    expect(strimziError).toBe(
+      "This cluster serves the Kafka resources of kafka.strimzi.io in v2. The extension reads v1 or v1beta2.",
+    );
+  });
+
+  it("fails when the Strimzi read fails for any other reason", async () => {
+    const reader = fakeReader(otherSources);
+    reader.listCustomResources = async () => {
+      throw new Error("the cluster is not reachable");
+    };
+
+    await expect(discoverAllKafkas(reader)).rejects.toThrow("the cluster is not reachable");
   });
 
   it("emits workload and completion phases", async () => {

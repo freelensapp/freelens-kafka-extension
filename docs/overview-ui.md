@@ -18,8 +18,8 @@ sequenceDiagram
     Ipc->>Main: invoke("kafka:discover", { clusterId })
     Main->>Reader: createCatalogKubeReader(clusterId)
     Main->>Main: discoverAllKafkas(reader, namespace?)
-    Main-->>Ipc: DiscoveredKafkaInfo[] (source / provider)
-    Ipc-->>Page: DiscoveredKafkaInfo[]
+    Main-->>Ipc: KafkaDiscoveryDto (kafkas: source / provider; strimziError?)
+    Ipc-->>Page: KafkaDiscoveryDto
     Page->>Page: render native sortable/filterable table + reachability badges
 ```
 
