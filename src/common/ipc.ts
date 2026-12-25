@@ -244,7 +244,7 @@ export interface KafkaListenerInfo {
   type?: string;
 }
 
-/** Serializable Kafka cluster info returned to the renderer by `discover`. */
+/** Serializable info of one Kafka cluster that a scan found, or that the user added. */
 export interface DiscoveredKafkaInfo {
   /** Stable, non-secret connection identity suitable for route parameters and renderer state. */
   targetId: string;
@@ -266,6 +266,13 @@ export interface DiscoveredKafkaInfo {
   sourceLocator?: KafkaWorkloadSourceLocator;
   /** Non-secret security mode inferred from the workload configuration. */
   securityHint?: KafkaSecurityHint;
+}
+
+/** What a scan of the Kubernetes cluster found, returned by `discover`. */
+export interface KafkaDiscoveryDto {
+  kafkas: DiscoveredKafkaInfo[];
+  /** Why the Strimzi clusters are not among them: the cluster serves none of the versions the extension reads. */
+  strimziError?: string;
 }
 
 export interface BrokerInfo {

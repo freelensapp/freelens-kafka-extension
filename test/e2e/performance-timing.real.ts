@@ -419,7 +419,7 @@ async function main(): Promise<void> {
 
   const workloads = await timed(() => withTimeout(workloadReader.reader.listWorkloads(), "Kubernetes workload list"));
   const discovery = await timed(() => withTimeout(discoverAllKafkas(discoveryReader.reader), "Kafka discovery"));
-  const target = selectSingleAuthorizedTarget(discovery.value, targetHost, matchesHost);
+  const target = selectSingleAuthorizedTarget(discovery.value.kafkas, targetHost, matchesHost);
 
   const reachability = await timed(() => withTimeout(probeBootstrapReachable(target.bootstrap, 5_000), "TCP probe"));
   if (!reachability.value) throw new Error("Authorized Kafka target is not reachable from this machine");
@@ -512,7 +512,7 @@ async function main(): Promise<void> {
     mode: "read-only",
     counts: {
       workloads: workloads.value.length,
-      discoveredTargets: discovery.value.length,
+      discoveredTargets: discovery.value.kafkas.length,
       brokers: overview.value.brokerCount,
       topics: overview.value.topics.length,
       groups: groups.value.groups.length,

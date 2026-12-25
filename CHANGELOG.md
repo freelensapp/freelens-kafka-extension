@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Kafka clusters are found again on a cluster with Strimzi 1.x, which serves the `Kafka` resources in `v1` only. The extension read them in `v1beta2`, so the whole scan failed, with the Kafka of the Services and of the workloads, and a Strimzi cluster saved earlier did not open. It now reads the version that the cluster serves, `v1` before `v1beta2`. When the cluster serves neither, the Clusters page says so and lists what the Services and the workloads show (#126).
+
 ## v2.0.0 - 2026-10-30
 
 ### Changed

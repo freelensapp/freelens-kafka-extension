@@ -28,6 +28,7 @@ import type {
   DiscoveredKafkaInfo,
   DiscoverRequest,
   KafkaAuthMode,
+  KafkaDiscoveryDto,
   KafkaProgressEvent,
   KafkaProgressOperation,
   KafkaSecurityHint,
@@ -56,7 +57,7 @@ export interface KafkaOverviewPageProps {
   query?: string;
   onQueryChange?: (query: string) => void;
   onOpenCluster: (cluster: DiscoveredKafkaInfo) => void;
-  discover: (request?: DiscoverRequest) => Promise<DiscoveredKafkaInfo[]>;
+  discover: (request?: DiscoverRequest) => Promise<KafkaDiscoveryDto>;
   overview: (request: OverviewRequest) => Promise<ClusterOverviewDto>;
   invalidateHealth: (
     targetId: string,
@@ -1079,9 +1080,9 @@ export function KafkaOverviewPage({
       });
       setState((current) => ({ loading: true, kafkas: current.kafkas }));
       discover({ operationId })
-        .then((kafkas) => {
+        .then((discovery) => {
           if (cancelled) return;
-          catalogStore.setDiscovered(catalogContext, kafkas);
+          catalogStore.setDiscovered(catalogContext, discovery);
           setState({ loading: false, kafkas: catalogStore.targets(catalogContext) });
         })
         .catch((error: unknown) => {
@@ -1351,6 +1352,15 @@ export function KafkaOverviewPage({
           <Renderer.Component.Button outlined onClick={() => loadDiscovery(true)}>
             Retry
           </Renderer.Component.Button>
+        </div>
+      )}
+      {!state.loading && !state.error && savedCatalog.strimziError && (
+        <div className={styles.kafkaHealthNotice} role="status" data-testid="kafka-strimzi-notice">
+          <Renderer.Component.Icon material="info_outline" />
+          <div>
+            <strong>Strimzi clusters could not be read</strong>
+            <span>{savedCatalog.strimziError}</span>
+          </div>
         </div>
       )}
       {!state.loading && !state.error && allKafkas.length === 0 && (

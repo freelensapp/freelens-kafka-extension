@@ -6,7 +6,7 @@ import type {
   ClusterOverviewDto,
   ClusterOverviewHealthDto,
   ConsumerGroupsDto,
-  DiscoveredKafkaInfo,
+  KafkaDiscoveryDto,
   TopicDetailDto,
 } from "../common/ipc";
 
@@ -56,7 +56,7 @@ export function formatKafkaCacheAge(updatedAt: number, now = Date.now()): string
 
 export class KafkaResourceCache {
   private activeKubernetesClusterId?: string;
-  private readonly discovery = new Map<string, CacheEntry<DiscoveredKafkaInfo[]>>();
+  private readonly discovery = new Map<string, CacheEntry<KafkaDiscoveryDto>>();
   private generation = 0;
   private readonly health = new Map<string, CacheEntry<ClusterOverviewHealthDto>>();
   private readonly healthTtlMs: number;
@@ -86,7 +86,7 @@ export class KafkaResourceCache {
     this.activeKubernetesClusterId = kubernetesClusterId;
   }
 
-  readDiscovery(kubernetesClusterId: string): KafkaCacheSnapshot<DiscoveredKafkaInfo[]> {
+  readDiscovery(kubernetesClusterId: string): KafkaCacheSnapshot<KafkaDiscoveryDto> {
     this.activateKubernetesCluster(kubernetesClusterId);
     return this.snapshot(this.discovery.get(kubernetesClusterId));
   }
@@ -94,8 +94,8 @@ export class KafkaResourceCache {
   loadDiscovery(
     kubernetesClusterId: string,
     operationId: string,
-    loader: () => Promise<DiscoveredKafkaInfo[]>,
-  ): Promise<DiscoveredKafkaInfo[]> {
+    loader: () => Promise<KafkaDiscoveryDto>,
+  ): Promise<KafkaDiscoveryDto> {
     this.activateKubernetesCluster(kubernetesClusterId);
     return this.load(this.discovery, kubernetesClusterId, operationId, loader);
   }

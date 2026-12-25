@@ -119,11 +119,13 @@ cell or the keyboard.
 | External or managed Kafka | Workload env and config      | Direct, when reachable  |
 | Manual endpoints          | **Add endpoint** on Clusters | Direct, TLS optional    |
 
-Strimzi clusters are reached through the pod-DNS advertised listeners of
-their broker pods; in-cluster Services are found best effort on the Kafka
-ports; external or managed Kafka (Amazon MSK, Confluent Cloud, Aiven,
-Redpanda, ...) is found in the bootstrap servers the workloads reference and
-reached directly from your machine over a VPN or a public endpoint.
+Strimzi `Kafka` resources are read in `v1`, or in `v1beta2` on a cluster whose
+Strimzi does not serve `v1` yet (before 0.49). Strimzi clusters are reached
+through the pod-DNS advertised listeners of their broker pods; in-cluster
+Services are found best effort on the Kafka ports; external or managed Kafka
+(Amazon MSK, Confluent Cloud, Aiven, Redpanda, ...) is found in the bootstrap
+servers the workloads reference and reached directly from your machine over a
+VPN or a public endpoint.
 
 Credentials come from the cluster or from the session: SASL/SCRAM and
 TLS/mTLS material from Strimzi `KafkaUser` Secrets, PLAIN, SCRAM and TLS

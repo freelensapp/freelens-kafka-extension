@@ -1,5 +1,6 @@
-// The progress of KafkaIpcMain over a fake host IPC: a discovery that reports a topic-naming event, started by one
-// frame; every frame is told the operation id only, and only the starting frame gets the event (REQ-227, SC-137).
+// The discovery of KafkaIpcMain over a fake host IPC: what it answers, and its progress, a topic-naming event of a
+// discovery that one frame started; every frame is told the operation id only, and only the starting frame gets the
+// event (REQ-227, SC-137).
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -28,7 +29,12 @@ vi.mock("./kafka/discovery", async (original) => ({
   ...(await original<typeof import("./kafka/discovery")>()),
   discoverAllKafkas: vi.fn(async (_reader: unknown, _namespace: unknown, report: (update: object) => void) => {
     report({ value: 50, phase: "workloads", label: "Reading ConfigMap secret-orders-config" });
-    return [];
+    return {
+      kafkas: [
+        { source: "service", name: "redpanda", namespace: "data", bootstrap: "redpanda:9092", port: 9092, tls: false },
+      ],
+      strimziError: "Strimzi is served in v2",
+    };
   }),
 }));
 
@@ -46,6 +52,17 @@ function handler(channel: string) {
   if (!found) throw new Error(`no handler for ${channel}`);
   return found;
 }
+
+describe("KafkaIpcMain discovery", () => {
+  it("answers with the Kafkas it found and why the Strimzi ones are missing", async () => {
+    new KafkaIpcMain({} as ConstructorParameters<typeof KafkaIpcMain>[0], tunnelHost);
+
+    await expect(handler(KAFKA_IPC.discover)(FRAME_A, { clusterId: "cluster-a" })).resolves.toEqual({
+      kafkas: [expect.objectContaining({ name: "redpanda", bootstrap: "redpanda:9092", provider: "In-cluster" })],
+      strimziError: "Strimzi is served in v2",
+    });
+  });
+});
 
 describe("KafkaIpcMain progress", () => {
   it("broadcasts the operation id only and hands the event to the frame that started it", async () => {

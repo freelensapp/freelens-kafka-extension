@@ -46,7 +46,7 @@ async function main(): Promise<void> {
   console.log("discovering (read-only)…");
   const startedAt = Date.now();
   let lastValue = -1;
-  const kafkas = await withTimeout(
+  const { kafkas, strimziError } = await withTimeout(
     discoverAllKafkas(reader, undefined, (progress) => {
       if (progress.value === lastValue) return;
       lastValue = progress.value;
@@ -57,6 +57,7 @@ async function main(): Promise<void> {
     "discovery",
   );
   console.log(`\ndiscovered ${kafkas.length} Kafka target(s) in ${Date.now() - startedAt} ms:\n`);
+  if (strimziError) console.log(`Strimzi clusters could not be read: ${strimziError}\n`);
 
   for (const k of kafkas) {
     const provider = "provider" in k ? k.provider : k.source === "strimzi" ? "Strimzi" : "In-cluster";

@@ -16,7 +16,6 @@ import {
   type DeleteTopicResultDto,
   type DeleteTopicsRequest,
   type DeleteTopicsResultDto,
-  type DiscoveredKafkaInfo,
   type DiscoverRequest,
   type ExtensionVersionDto,
   type GroupDetailRequest,
@@ -26,6 +25,7 @@ import {
   type KafkaConnectCreateRequest,
   type KafkaConnectDetailRequest,
   type KafkaConnectRequest,
+  type KafkaDiscoveryDto,
   type KafkaProgressEvent,
   type KafkaProgressEvents,
   type MessageBrowseDto,
@@ -103,7 +103,7 @@ export class KafkaIpcRenderer extends Renderer.Ipc {
     }
   }
 
-  discover(request: DiscoverRequest = {}): Promise<DiscoveredKafkaInfo[]> {
+  discover(request: DiscoverRequest = {}): Promise<KafkaDiscoveryDto> {
     return this.read(KAFKA_IPC.discover, request);
   }
 

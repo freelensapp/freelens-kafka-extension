@@ -277,7 +277,8 @@ JSON/text/binary plus Confluent Avro/Protobuf decoding are implemented through t
 Discovery/credential reads go through a `KubeReader` seam (`listCustomResources`/`listPods`/`listServices`/`getSecret`),
 implemented with `@kubernetes/client-node` from the same kubeconfig as the port-forward. Unit tests inject an in-memory
 fake; a fake Strimzi CRD + fixtures validate the real reads on kind. Strimzi discovery reads the `Kafka` CR
-(`spec.kafka.listeners` + `status.listeners[].bootstrapServers`, preferring internal plaintext) and broker pods
+(`spec.kafka.listeners` + `status.listeners[].bootstrapServers`, preferring internal plaintext), at the version the
+cluster serves (`v1` before `v1beta2`), and broker pods
 (`strimzi.io/cluster=<name>`, excluding `broker-role=false`). Generic Service discovery is **precision-tuned**: a port
 qualifies only with a Kafka signal (kafka/`tcp-clients` port name, or 9092/9093 on a kafka-named service) — port 9093
 alone is ambiguous (Prometheus Alertmanager, caught during kind testing). Credentials come from Secrets: cluster CA
