@@ -1168,6 +1168,7 @@ export function KafkaTopicsPage({
                         className={styles.kafkaDangerButton}
                         data-testid="kafka-delete-topic-submit"
                         disabled={!canSubmitDelete}
+                        waiting={deleteBusy}
                         onClick={submitDeleteTopic}
                       >
                         Delete topic
@@ -1445,6 +1446,7 @@ export function KafkaTopicsPage({
                         className={styles.kafkaDangerButton}
                         data-testid="kafka-delete-topics-submit"
                         disabled={!canSubmitBatch}
+                        waiting={batchBusy}
                         onClick={submitDeleteTopics}
                       >
                         Delete {formatTopicCount(batchCount)}

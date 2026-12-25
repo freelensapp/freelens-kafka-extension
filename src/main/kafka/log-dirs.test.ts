@@ -31,7 +31,6 @@ function fakeCluster(
   brokers: Record<string, Buffer | Error>,
 ): LogDirsCluster {
   return {
-    targetTopics: new Set(Object.keys(leaders)),
     addMultipleTargetTopics: async () => undefined,
     refreshMetadata: async () => undefined,
     getNodeIds: () => Object.keys(brokers),
@@ -126,7 +125,6 @@ describe("fetchTopicSizes", () => {
           { partitionId: 0, leader: 1 },
           { partitionId: 1, leader: 2 },
         ],
-        empty: [],
       },
       {
         "1": brokerResponse([
@@ -140,13 +138,12 @@ describe("fetchTopicSizes", () => {
         "3": new Error("connection refused"),
       },
     );
-    const sizes = await fetchTopicSizes(cluster, ["orders", "empty", "orders"]);
+    const sizes = await fetchTopicSizes(cluster, ["orders", "orders"]);
     expect(sizes.supported).toBe(true);
     expect(sizes.unavailableBrokers).toEqual([3]);
     expect(sizes.topics.orders.leaderBytes).toBe("3000");
     expect(sizes.topics.orders.replicaBytes).toBe("5000");
     expect(sizes.topics.orders.exact).toBe(true);
-    expect(sizes.topics.empty).toEqual({ leaderBytes: "0", replicaBytes: "0", exact: true, partitions: [] });
   });
 
   it("reports an unsupported cluster instead of failing", async () => {
@@ -159,33 +156,26 @@ describe("fetchTopicSizes", () => {
     expect(sizes.topics.orders.exact).toBe(false);
   });
 
-  it("drops the target topics deleted since the last call and retries the metadata refresh once", async () => {
-    const base = fakeCluster({ orders: [{ partitionId: 0, leader: 1 }] }, { "1": brokerResponse([["orders", 0, 10]]) });
-    let refreshes = 0;
-    const cluster: LogDirsCluster = {
-      ...base,
-      targetTopics: new Set(["orders", "gone", "browsed-and-gone"]),
-      refreshMetadata: async () => {
-        refreshes += 1;
-        if (cluster.targetTopics.has("gone")) {
-          throw Object.assign(new Error("This server does not host this topic-partition"), {
-            type: "UNKNOWN_TOPIC_OR_PARTITION",
-          });
-        }
-      },
-    };
-    const sizes = await fetchTopicSizes(cluster, ["orders"]);
-    expect(refreshes).toBe(2);
-    expect([...cluster.targetTopics]).toEqual(["orders"]);
-    expect(sizes.topics.orders.leaderBytes).toBe("10");
+  it("gives no size to a topic that is gone, and the size of the others", async () => {
+    const cluster = fakeCluster(
+      { orders: [{ partitionId: 0, leader: 1 }] },
+      { "1": brokerResponse([["orders", 0, 10]]) },
+    );
 
+    const sizes = await fetchTopicSizes(cluster, ["orders", "gone"]);
+
+    expect(Object.keys(sizes.topics)).toEqual(["orders"]);
+    expect(sizes.topics.orders.leaderBytes).toBe("10");
+  });
+
+  it("fails when the metadata cannot be refreshed", async () => {
     const failing: LogDirsCluster = {
-      ...base,
-      targetTopics: new Set(["orders"]),
+      ...fakeCluster({ orders: [{ partitionId: 0, leader: 1 }] }, { "1": brokerResponse([["orders", 0, 10]]) }),
       refreshMetadata: async () => {
         throw Object.assign(new Error("broker down"), { type: "NETWORK_EXCEPTION" });
       },
     };
+
     await expect(fetchTopicSizes(failing, ["orders"])).rejects.toThrow("broker down");
   });
 

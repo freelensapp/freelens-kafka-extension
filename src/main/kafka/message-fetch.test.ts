@@ -1,4 +1,4 @@
-import { CompressionCodecs, CompressionTypes } from "kafkajs";
+import { CompressionCodecs, CompressionTypes, Kafka, logLevel } from "kafkajs";
 import { describe, expect, it, vi } from "vitest";
 import {
   browseMessages,
@@ -12,8 +12,6 @@ import {
   normalizeMessageHeaders,
   validateMessageBrowseInput,
 } from "./message-fetch";
-
-import type { Kafka } from "kafkajs";
 
 interface FakeClusterOptions {
   abortedTransactions?: Array<{ firstOffset: string; producerId: string }>;
@@ -67,7 +65,7 @@ function fakeCluster({
         ],
       },
     ]),
-    findBroker: vi.fn(async () => ({ fetch })),
+    findBroker: vi.fn(async () => ({ fetch, metadata: vi.fn(), describeAcls: vi.fn() })),
   };
   return { cluster, fetch };
 }
@@ -367,5 +365,60 @@ describe("group-free message Browse", () => {
     const symbol = Symbol("private:Kafka:createCluster");
     const kafka = { [symbol]: () => cluster } as unknown as Kafka;
     expect(createKafkaJsReadCluster(kafka)).toBe(cluster);
+  });
+});
+
+describe("the read cluster once a topic it was asked for is deleted", () => {
+  /** The cluster of KafkaJS itself, over brokers that know these topics and fail as Kafka does for any other. */
+  function readCluster(...existing: string[]) {
+    const topics = new Set(existing);
+    const cluster = createKafkaJsReadCluster(new Kafka({ brokers: ["127.0.0.1:1"], logLevel: logLevel.NOTHING }));
+    const brokerPool = {
+      metadata: undefined as unknown,
+      refreshMetadata: vi.fn(async (asked: string[]) => {
+        if (asked.some((topic) => !topics.has(topic))) throw protocolError("UNKNOWN_TOPIC_OR_PARTITION");
+        const listed = asked.length > 0 ? asked : [...topics];
+        brokerPool.metadata = {
+          topicMetadata: listed.map((topic) => ({ topic, partitionMetadata: [{ partitionId: 0, leader: 1 }] })),
+        };
+      }),
+    };
+    Object.assign(cluster, { brokerPool });
+    return { cluster, topics, brokerPool };
+  }
+
+  const protocolError = (type: string) => Object.assign(new Error(type), { type });
+
+  it("goes on reading the others, a new one included, and forgets the one that is gone", async () => {
+    const { cluster, topics, brokerPool } = readCluster("orders", "payments");
+    await cluster.addMultipleTargetTopics(["orders", "payments"]);
+
+    topics.delete("payments");
+    topics.add("invoices");
+    await cluster.addMultipleTargetTopics(["orders", "invoices"]);
+
+    expect(cluster.findTopicPartitionMetadata("orders")).toHaveLength(1);
+    expect(cluster.findTopicPartitionMetadata("invoices")).toHaveLength(1);
+    expect([...cluster.targetTopics]).toEqual(["orders", "invoices"]);
+
+    brokerPool.refreshMetadata.mockClear();
+    await cluster.refreshMetadata();
+    expect(brokerPool.refreshMetadata.mock.calls).toEqual([[["orders", "invoices"]]]);
+  });
+
+  it("knows no partition of a topic that is gone", async () => {
+    const { cluster } = readCluster("orders");
+
+    await cluster.addTargetTopic("gone");
+
+    expect(cluster.findTopicPartitionMetadata("gone")).toEqual([]);
+  });
+
+  it("fails on any other error", async () => {
+    const { cluster, brokerPool } = readCluster("orders");
+    brokerPool.refreshMetadata.mockRejectedValue(protocolError("TOPIC_AUTHORIZATION_FAILED"));
+
+    await expect(cluster.addTargetTopic("orders")).rejects.toThrow("TOPIC_AUTHORIZATION_FAILED");
+    expect(brokerPool.refreshMetadata).toHaveBeenCalledOnce();
   });
 });
