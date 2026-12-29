@@ -45,7 +45,6 @@ import {
 import { kafkaPersistentStateStore } from "../common/kafka-persistent-state-store";
 import { createKafkaTargetId } from "../common/kafka-target";
 import { createCatalogKubeReader } from "./catalog-kube-reader";
-import { createAcl, deleteAcl } from "./kafka/acl";
 import { aggregateHealthWorkerKey, KafkaAggregateHealthManager } from "./kafka/aggregate-health-manager";
 import { connectDiscovered } from "./kafka/connect-discovered";
 import { resolveStrimziCredentials } from "./kafka/credentials";
@@ -899,7 +898,7 @@ export class KafkaIpcMain extends Main.Ipc {
       const reader = createReader(request);
       const { connection } = await this.resolveConnection(request, reader, () => undefined);
       try {
-        return await withTimeout(createAcl(connection.admin(), request.acl), KAFKA_ADMIN_TIMEOUT_MS, "ACL creation");
+        return await withTimeout(connection.createAcl(request.acl), KAFKA_ADMIN_TIMEOUT_MS, "ACL creation");
       } finally {
         await this.sessions.release(connection);
       }
@@ -909,7 +908,7 @@ export class KafkaIpcMain extends Main.Ipc {
       const reader = createReader(request);
       const { connection } = await this.resolveConnection(request, reader, () => undefined);
       try {
-        return await withTimeout(deleteAcl(connection.admin(), request.acl), KAFKA_ADMIN_TIMEOUT_MS, "ACL deletion");
+        return await withTimeout(connection.deleteAcl(request.acl), KAFKA_ADMIN_TIMEOUT_MS, "ACL deletion");
       } finally {
         await this.sessions.release(connection);
       }

@@ -5,6 +5,8 @@
 ### Fixed
 
 - Kafka clusters are found again on a cluster with Strimzi 1.x, which serves the `Kafka` resources in `v1` only. The extension read them in `v1beta2`, so the whole scan failed, with the Kafka of the Services and of the workloads, and a Strimzi cluster saved earlier did not open. It now reads the version that the cluster serves, `v1` before `v1beta2`. When the cluster serves neither, the Clusters page says so and lists what the Services and the workloads show (#126).
+- A deleted topic no longer stays in the Topics list after "Deleted N topics", whether it was deleted there or from its own page, and the ACL page shows the rules as they are after a rule is created or deleted (#113). Kafka answers a change once it is recorded and each broker applies it a moment later, so the list read right after it could be the one from before. The extension now waits, for a limited time, until every broker has applied the change, and the Delete button shows that it is working.
+- A topic deleted by another program no longer turns the sizes of all the topics into `n/a` and makes the messages of a new topic fail until the connection is closed.
 
 ## v2.0.0 - 2026-10-30
 

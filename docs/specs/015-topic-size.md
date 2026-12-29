@@ -52,6 +52,10 @@ Admin call for `DescribeLogDirs`.
   consoles call the topic size; the replica sum is the disk footprint and stays on hover.
 - **2026-09-10** — Version 1 of the API (non-flexible encoding) is enough for every supported
   broker and keeps the hand-written codec small.
+- **2026-12-25** — A topic deleted by another program no longer takes the sizes of all the others with it (#113).
+  KafkaJS refreshes the metadata of every topic its cluster was asked for and fails for all of them once one is
+  gone; the read cluster of the session now forgets the deleted ones by itself, for the sizes, the messages and the
+  health alike. A topic deleted since the list was read has no size (`—`), not zero.
 
 ## Verification Evidence
 

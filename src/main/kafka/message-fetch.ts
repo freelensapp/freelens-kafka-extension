@@ -92,7 +92,7 @@ interface KafkaJsBatchInstance {
   lastOffset(): string;
 }
 
-interface KafkaReadBroker {
+export interface KafkaReadBroker {
   fetch(request: {
     replicaId: number;
     isolationLevel: number;
@@ -106,6 +106,9 @@ interface KafkaReadBroker {
   }): Promise<{
     responses: Array<{ topicName: string; partitions: RawPartitionData[] }>;
   }>;
+  /** What this broker knows of the topics; it fails with `UNKNOWN_TOPIC_OR_PARTITION` when it does not list one. */
+  metadata(topics: string[]): Promise<unknown>;
+  describeAcls(filter: object): Promise<{ resources: unknown[] }>;
 }
 
 export interface KafkaReadCluster {
@@ -128,6 +131,10 @@ export interface KafkaReadCluster {
   findBroker(request: { nodeId: string }): Promise<KafkaReadBroker>;
 }
 
+interface KafkaJsCluster extends KafkaReadCluster {
+  brokerPool: { refreshMetadata(topics: string[]): Promise<void> };
+}
+
 interface KafkaWithPrivateCluster {
   [symbol: symbol]: unknown;
 }
@@ -138,7 +145,7 @@ type CreateCluster = (options: {
   maxInFlightRequests: number | null;
   instrumentationEmitter: null;
   isolationLevel: number;
-}) => KafkaReadCluster;
+}) => KafkaJsCluster;
 
 type KafkaJsBatchConstructor = new (
   topic: string,
@@ -273,13 +280,37 @@ export function createKafkaJsReadCluster(kafka: Kafka): KafkaReadCluster {
   if (typeof createCluster !== "function") {
     throw new Error("KafkaJS 2.2.4 group-free Fetch adapter is unavailable");
   }
-  return (createCluster as CreateCluster)({
-    metadataMaxAge: 300_000,
-    allowAutoTopicCreation: false,
-    maxInFlightRequests: null,
-    instrumentationEmitter: null,
-    isolationLevel: READ_COMMITTED,
-  });
+  return forgetDeletedTopics(
+    (createCluster as CreateCluster)({
+      metadataMaxAge: 300_000,
+      allowAutoTopicCreation: false,
+      maxInFlightRequests: null,
+      instrumentationEmitter: null,
+      isolationLevel: READ_COMMITTED,
+    }),
+  );
+}
+
+/**
+ * KafkaJS refreshes the metadata of every topic the cluster was ever asked for, and once one of them is deleted it
+ * fails for all of them, without saying which. The reads of a session share this cluster, so read every topic then,
+ * and forget the ones that are gone.
+ */
+function forgetDeletedTopics(cluster: KafkaJsCluster): KafkaReadCluster {
+  const refreshMetadata = cluster.refreshMetadata.bind(cluster);
+  cluster.refreshMetadata = async () => {
+    try {
+      await refreshMetadata();
+    } catch (error) {
+      if ((error as { type?: string }).type !== "UNKNOWN_TOPIC_OR_PARTITION") throw error;
+      // For KafkaJS no name means every topic.
+      await cluster.brokerPool.refreshMetadata([]);
+      for (const topic of [...cluster.targetTopics]) {
+        if (cluster.findTopicPartitionMetadata(topic).length === 0) cluster.targetTopics.delete(topic);
+      }
+    }
+  };
+  return cluster;
 }
 
 async function topicOffset(

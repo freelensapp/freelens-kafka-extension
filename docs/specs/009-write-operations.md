@@ -203,6 +203,15 @@ confirming, **then** the compose view closes and no message is produced.
   keeps in sync with the renderer, at every call (SPEC-019, REQ-233); the guard is defence in depth
   against a renderer bug, not a substitute for the renderer policy.
 
+### Read back after a write (v2.0.1)
+
+- **REQ-234** — After a confirmed topic deletion (single or batch) or ACL change the extension MUST
+  report the outcome once every broker it can reach has applied the change, so that the list read
+  next is right whichever broker answers. The wait MUST be bounded (10 seconds, and half a second
+  more for each topic of a batch), the action MUST stay disabled while it lasts, and a broker that
+  cannot be asked or a wait that ends early MUST NOT turn a change that Kafka has confirmed into a
+  failure.
+
 ## Success Criteria
 
 - **SC-058** — With write mode disabled (default), no Produce button and no offset-reset control is
@@ -244,6 +253,9 @@ confirming, **then** the compose view closes and no message is produced.
 - **SC-121** — Leaving the topic with the panel open shows "Produce cancelled: the context changed
   before confirmation." and the panel does not reopen on the next topic. After a send the
   confirmation is off again and a second send stays disabled until it is accepted again.
+- **SC-142** — On a local cluster with three brokers the first list read after deleting 1, 3, 20,
+  50, 100 or 200 topics has none of them, and the first list read after creating or deleting an ACL
+  rule has the rule or has it no more, every time.
 
 ## Decision Log
 
@@ -280,6 +292,14 @@ confirming, **then** the compose view closes and no message is produced.
   loaded (or for a group without committed offsets) the confirmed reset stays disabled and the drawer says why. It
   could be confirmed and pressed while the detail loaded, and then did nothing, without a word (found in the
   Freelens 2 port, SPEC-019).
+- **2026-12-25** — REQ-234 added after a batch deletion left topics in the list (#113). Kafka answers a deletion, or a
+  change of the ACLs, once it is recorded, and each broker applies it a moment later. With one broker the list read
+  right after a batch of three still had one or two of them, 10 times out of 10; with three brokers on one machine the
+  last of them was up to 2.6 seconds behind after a batch of 20 and 28 seconds after one of 200, hence a bound that
+  grows with the batch. Reading the list again after a delay, or until it looks right, was rejected, because another
+  broker can answer the next read. The extension asks every broker, through the read cluster of the session; for a
+  batch it asks about the last deleted topic only, because a broker applies the deletions in the order they were made
+  (no exception in 15,706 lists read while a batch was being applied).
 
 ## Verification Evidence
 
@@ -293,4 +313,5 @@ confirming, **then** the compose view closes and no message is produced.
 | REQ-194–REQ-196, SC-112                            | `src/main/kafka/kafka-connection.test.ts` (`deleteTopic`) plus packaged E2E: a disposable loopback topic is deleted only after the typed name and the switch, then it is absent from the list and the broker.                                                                                                                                                                                                                                                                                                                                                                      |
 | REQ-203–REQ-205, SC-117                            | `src/renderer/kafka-topic-selection.test.ts` (page selection without internal topics, pruning, outcome wording), `src/main/kafka/kafka-connection.test.ts` (`deleteTopics`: one session, one request per topic, per-topic failures) plus packaged E2E: three disposable loopback topics ticked in the list, gate enforced on the switch and on a wrong count, then absent from the list and the broker.                                                                                                                                                                            |
 | REQ-206–REQ-208, SC-119–SC-121                     | `src/renderer/kafka-produce-draft.test.ts` (header lines with `=` in the value, blank and invalid lines, partition bounds) plus packaged E2E (Messages table height with the panel open, scoped compose fields, confirmation reset after the send). Verified on 2026-09-20 in the packaged Freelens 1.10.3, dark and light themes, against the loopback Docker fixture: table 320 px with six visible rows beside the panel (v1.3.0: 2 px), record read back from the broker with both headers intact, cancellation notice on leaving the topic, stacked layout on a 925 px frame. |
+| REQ-234, SC-142                                    | `src/main/kafka/every-broker.test.ts` (every broker asked until it has applied the change, a broker that cannot be asked, the bound) and `src/main/kafka/kafka-connection.test.ts` (which change each write waits for, the outcome kept when the brokers cannot be asked). Measured on 2026-12-25 on three disposable loopback brokers (Kafka 3.9.0): the first list was wrong after 16 deletions of 16 (1 to 200 topics) before and after none of 16 with the wait; an ACL rule was wrong in 14 reads of 24 before and in none of 24 with it.                                     |
 | SC-058–SC-064                                      | Packaged Electron Playwright suite: **7/7 tests passed** on 2026-08-18 using only `127.0.0.1:19092` and the local KinD fixture; typecheck, 122 unit tests and Prettier also passed.                                                                                                                                                                                                                                                                                                                                                                                                |
