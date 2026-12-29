@@ -1,6 +1,6 @@
 {
   "name": "@freelensapp/kafka-extension",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Freelens extension for Apache Kafka",
   "repository": {
     "type": "git",
