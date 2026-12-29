@@ -1,4 +1,5 @@
-import { AppsV1Api, CoreV1Api, CustomObjectsApi, KubeConfig } from "@kubernetes/client-node";
+import { ApiextensionsV1Api, AppsV1Api, CoreV1Api, CustomObjectsApi, KubeConfig } from "@kubernetes/client-node";
+import { servedVersion } from "../../src/main/kafka/served-version";
 
 import type { KubeConfigMap, KubeObject, KubeReader, KubeSecret } from "../../src/main/kafka/kube-reader";
 
@@ -24,12 +25,15 @@ export function createKubeReader(options: KubeReaderOptions = {}): KubeReader {
 
   const core = kc.makeApiClient(CoreV1Api);
   const custom = kc.makeApiClient(CustomObjectsApi);
+  const extensions = kc.makeApiClient(ApiextensionsV1Api);
   const apps = kc.makeApiClient(AppsV1Api);
 
   return {
     async listCustomResources(ref, namespace) {
-      const { group, version, plural } = ref;
+      const { group, plural } = ref;
       try {
+        const definition = await extensions.readCustomResourceDefinition({ name: `${plural}.${group}` });
+        const version = servedVersion(ref, definition as KubeObject);
         const res = namespace
           ? await custom.listNamespacedCustomObject({
               group,

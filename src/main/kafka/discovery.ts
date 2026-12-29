@@ -1,5 +1,6 @@
 import { firstBrokerAddress, splitBootstrap } from "../../common/reachability";
 import { parseWorkloadSecurityEnvironment } from "./external-credentials";
+import { UnsupportedVersionError } from "./served-version";
 import {
   createWorkloadEnvironmentResolver,
   forEachConcurrent,
@@ -9,7 +10,7 @@ import {
 } from "./workload-environment";
 
 import type { KafkaSecurityHint, KafkaWorkloadSourceLocator } from "../../common/ipc";
-import type { KubeObject, KubeReader } from "./kube-reader";
+import type { CustomResourceRef, KubeObject, KubeReader } from "./kube-reader";
 import type { KafkaProgressReporter } from "./progress";
 
 export interface KafkaListenerInfo {
@@ -44,10 +45,13 @@ export interface KafkaServiceCandidate {
   tls: boolean;
 }
 
-const STRIMZI_GROUP = "kafka.strimzi.io";
-const STRIMZI_VERSION = "v1beta2";
-const STRIMZI_KIND = "Kafka";
-const STRIMZI_PLURAL = "kafkas";
+// Strimzi serves `v1` since 0.49 and no longer serves `v1beta2` since 1.0; what is read of a Kafka is the same in both.
+const STRIMZI_KAFKA: CustomResourceRef = {
+  group: "kafka.strimzi.io",
+  versions: ["v1", "v1beta2"],
+  plural: "kafkas",
+  kind: "Kafka",
+};
 const KAFKA_PORTS = new Set([9092, 9093]);
 
 function securityHintStrength(hint?: KafkaSecurityHint): number {
@@ -110,10 +114,7 @@ export function parseStrimziKafka(cr: KubeObject, pods: KubeObject[]): Discovere
 
 /** Discover all Strimzi Kafka clusters (optionally within a namespace). */
 export async function discoverStrimziKafkas(reader: KubeReader, namespace?: string): Promise<DiscoveredKafka[]> {
-  const crs = await reader.listCustomResources(
-    { group: STRIMZI_GROUP, version: STRIMZI_VERSION, plural: STRIMZI_PLURAL, kind: STRIMZI_KIND },
-    namespace,
-  );
+  const crs = await reader.listCustomResources(STRIMZI_KAFKA, namespace);
   const discovered: DiscoveredKafka[] = [];
   for (const cr of crs) {
     const ns = cr.metadata?.namespace;
@@ -301,18 +302,27 @@ function overlaps(bootstrap: string, known: Set<string>): boolean {
   return false;
 }
 
+/** What a scan found. */
+export interface KafkaDiscovery {
+  kafkas: AnyDiscoveredKafka[];
+  /** Why the Strimzi clusters are not among them: the cluster serves none of the versions read here. */
+  strimziError?: string;
+}
+
 /**
  * Discover every Kafka reachable from the connected cluster across all sources — Strimzi CRs,
  * in-cluster Services, and external/managed clusters referenced by workload config. In-cluster
  * duplicates (a Strimzi cluster's own Services, or a workload pointing at an already-listed
  * bootstrap) are collapsed. Secondary sources fail soft so a partial RBAC grant still lists what
- * it can; the primary Strimzi read still surfaces real cluster errors.
+ * it can; the primary Strimzi read still surfaces real cluster errors. A Strimzi version that is
+ * not supported is no such error: it is returned with what the other sources found.
  */
 export async function discoverAllKafkas(
   reader: KubeReader,
   namespace?: string,
   report?: KafkaProgressReporter,
-): Promise<AnyDiscoveredKafka[]> {
+): Promise<KafkaDiscovery> {
+  let strimziError: string | undefined;
   let strimziWeight = 0;
   let serviceWeight = 0;
   let workloadWeight = 0;
@@ -329,11 +339,21 @@ export async function discoverAllKafkas(
 
   emit("starting", "Connecting to Kubernetes", "Using the active Freelens cluster connection.");
   const [strimzi, services, workloads] = await Promise.all([
-    discoverStrimziKafkas(reader, namespace).then((result) => {
-      strimziWeight = 10;
-      emit("strimzi", "Checking Strimzi resources", `Found ${result.length} Strimzi Kafka cluster(s).`);
-      return result;
-    }),
+    discoverStrimziKafkas(reader, namespace)
+      .catch((error: unknown) => {
+        if (!(error instanceof UnsupportedVersionError)) throw error;
+        strimziError = error.message;
+        return [] as DiscoveredKafka[];
+      })
+      .then((result) => {
+        strimziWeight = 10;
+        emit(
+          "strimzi",
+          "Checking Strimzi resources",
+          strimziError ?? `Found ${result.length} Strimzi Kafka cluster(s).`,
+        );
+        return result;
+      }),
     discoverKafkaServices(reader, namespace)
       .catch(() => [] as KafkaServiceCandidate[])
       .then((result) => {
@@ -397,5 +417,5 @@ export async function discoverAllKafkas(
     label: "Discovery complete",
     detail: `${result.length} Kafka target(s) available.`,
   });
-  return result;
+  return { kafkas: result, strimziError };
 }

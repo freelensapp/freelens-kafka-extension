@@ -32,12 +32,14 @@ export interface KubeConfigMap extends KubeObject {
 /** Identifies a custom resource type: client-node needs the `plural`, Freelens's K8s API needs the `kind`. */
 export interface CustomResourceRef {
   group: string;
-  version: string;
+  /** The versions the caller can read, preferred first; the reader takes the first one the cluster serves. */
+  versions: string[];
   plural: string;
   kind: string;
 }
 
 export interface KubeReader {
+  /** Empty when the cluster does not have the type; `UnsupportedVersionError` when it serves none of `ref.versions`. */
   listCustomResources(ref: CustomResourceRef, namespace?: string): Promise<KubeObject[]>;
   listPods(namespace: string, labelSelector?: string): Promise<KubeObject[]>;
   listServices(namespace?: string): Promise<KubeObject[]>;

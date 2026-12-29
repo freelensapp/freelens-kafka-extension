@@ -21,6 +21,7 @@ import {
   kafkaStorePath,
   kafkaStoreValues,
   lab,
+  labKubectl,
   openLabCluster,
   repoRoot,
 } from "./kafka-helpers";
@@ -3161,5 +3162,55 @@ clusterDescribe("Kafka cluster page", () => {
       expect(await reloadedBrowser.getAttribute("data-browse-requests")).toBe("0");
     },
     6 * 60 * 1000,
+  );
+
+  it(
+    "finds the Strimzi clusters at the version Kubernetes serves, and says when it can read none",
+    async () => {
+      // The scenario before this one reloads the window.
+      frame = await openLabCluster(window);
+      const strimziRow = frame.locator(
+        `:is(.KafkaClusterTable, [class*="_KafkaClusterTable_"]) .TableRow[data-bootstrap="my-cluster-kafka-bootstrap.default.svc:9092"]`,
+      );
+      const notice = frame.getByTestId("kafka-strimzi-notice");
+      const scan = () => frame.getByRole("button", { name: "Scan Kubernetes" }).last().click();
+
+      // A definition that serves v1 alone, as that of Strimzi 1.x.
+      lab("apply", "strimzi");
+      try {
+        await openKafkaMenuItem("kafka-clusters");
+        await scan();
+        await strimziRow.filter({ hasText: "Strimzi" }).waitFor({ state: "visible", timeout: 60_000 });
+        expect(await notice.count()).toBe(0);
+
+        // The version of a Strimzi to come: its cluster is listed from its Service, next to the other Kafkas.
+        const v2 = {
+          name: "v2",
+          served: true,
+          storage: false,
+          schema: { openAPIV3Schema: { type: "object", "x-kubernetes-preserve-unknown-fields": true } },
+        };
+        labKubectl(
+          "patch",
+          "crd",
+          "kafkas.kafka.strimzi.io",
+          "--type=json",
+          `--patch=${JSON.stringify([
+            { op: "replace", path: "/spec/versions/0/served", value: false },
+            { op: "add", path: "/spec/versions/-", value: v2 },
+          ])}`,
+        );
+        await scan();
+        await notice.waitFor({ state: "visible", timeout: 60_000 });
+        expect(await notice.innerText()).toContain(
+          "This cluster serves the Kafka resources of kafka.strimzi.io in v2. The extension reads v1 or v1beta2.",
+        );
+        await strimziRow.filter({ hasText: "In-cluster" }).waitFor({ state: "visible", timeout: 30_000 });
+        await ensureKafkaClusterRow(DIRECT_KAFKA_BROKER);
+      } finally {
+        lab("delete", "strimzi");
+      }
+    },
+    3 * 60 * 1000,
   );
 });
