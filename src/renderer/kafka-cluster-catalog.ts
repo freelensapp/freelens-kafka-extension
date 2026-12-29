@@ -1,4 +1,4 @@
-import type { DiscoveredKafkaInfo } from "../common/ipc";
+import type { DiscoveredKafkaInfo, KafkaDiscoveryDto } from "../common/ipc";
 import type { KafkaSelectionStorage } from "./kafka-navigation";
 
 export const KAFKA_CLUSTER_CATALOG_KEY = "freelens-kafka.cluster-catalog.v1";
@@ -7,6 +7,8 @@ export interface KafkaClusterCatalog {
   discovered: DiscoveredKafkaInfo[];
   missing: DiscoveredKafkaInfo[];
   lastScanAt?: number;
+  /** Why the last scan could not read the Strimzi clusters. */
+  strimziError?: string;
   autoScan: boolean;
 }
 
@@ -33,14 +35,15 @@ export class KafkaClusterCatalogStore {
     return [...catalog.discovered, ...catalog.missing];
   }
 
-  setDiscovered(contextId: string, discovered: DiscoveredKafkaInfo[], scannedAt = Date.now()): void {
+  setDiscovered(contextId: string, { kafkas, strimziError }: KafkaDiscoveryDto, scannedAt = Date.now()): void {
     const current = this.get(contextId);
     const previous = [...current.discovered, ...current.missing];
-    const nextIds = new Set(discovered.map((entry) => entry.targetId));
+    const nextIds = new Set(kafkas.map((entry) => entry.targetId));
     this.catalogs.set(contextId, {
-      discovered: [...new Map(discovered.map((entry) => [entry.targetId, entry])).values()],
+      discovered: [...new Map(kafkas.map((entry) => [entry.targetId, entry])).values()],
       missing: previous.filter((entry) => !nextIds.has(entry.targetId)),
       lastScanAt: scannedAt,
+      strimziError,
       autoScan: current.autoScan,
     });
     this.persist();
@@ -90,6 +93,7 @@ export class KafkaClusterCatalogStore {
               )
             : [],
           lastScanAt: typeof candidate.lastScanAt === "number" ? candidate.lastScanAt : undefined,
+          strimziError: typeof candidate.strimziError === "string" ? candidate.strimziError : undefined,
           autoScan: candidate.autoScan === true,
         });
       }

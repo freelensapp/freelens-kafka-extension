@@ -124,7 +124,7 @@ async function main(): Promise<void> {
   const { context, targetHost } = authorizeReadOnlyTarget(process.env);
   failurePhase = "discovery";
   const reader = createKubeReader({ context });
-  const targets = await discoverAllKafkas(reader);
+  const { kafkas: targets } = await discoverAllKafkas(reader);
   const target = selectSingleAuthorizedTarget(targets, targetHost, matchesHost);
   failurePhase = "credentials";
   const credentials =

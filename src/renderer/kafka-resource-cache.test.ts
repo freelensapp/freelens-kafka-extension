@@ -6,6 +6,7 @@ import type {
   ClusterOverviewHealthDto,
   ConsumerGroupsDto,
   DiscoveredKafkaInfo,
+  KafkaDiscoveryDto,
 } from "../common/ipc";
 
 const target: DiscoveredKafkaInfo = {
@@ -19,6 +20,10 @@ const target: DiscoveredKafkaInfo = {
   listeners: [],
   brokerPods: [],
 };
+
+const discovery: KafkaDiscoveryDto = { kafkas: [target] };
+
+const discoveryOf = (name: string): KafkaDiscoveryDto => ({ kafkas: [{ ...target, name }] });
 
 const overview: ClusterOverviewDto = {
   brokers: [{ nodeId: 1, host: "127.0.0.1", port: 9092 }],
@@ -51,7 +56,7 @@ describe("KafkaResourceCache", () => {
   it("deduplicates concurrent discovery and serves a fresh warm result", async () => {
     let now = 1_000;
     const cache = new KafkaResourceCache({ now: () => now, ttlMs: 60_000 });
-    const pending = deferred<DiscoveredKafkaInfo[]>();
+    const pending = deferred<KafkaDiscoveryDto>();
     const loader = vi.fn(() => pending.promise);
 
     const first = cache.loadDiscovery("kube-a", "discovery-1", loader);
@@ -59,11 +64,11 @@ describe("KafkaResourceCache", () => {
 
     expect(loader).toHaveBeenCalledTimes(1);
     expect(cache.readDiscovery("kube-a").operationId).toBe("discovery-1");
-    pending.resolve([target]);
-    await expect(Promise.all([first, second])).resolves.toEqual([[target], [target]]);
+    pending.resolve(discovery);
+    await expect(Promise.all([first, second])).resolves.toEqual([discovery, discovery]);
 
     now += 10_000;
-    await expect(cache.loadDiscovery("kube-a", "discovery-3", loader)).resolves.toEqual([target]);
+    await expect(cache.loadDiscovery("kube-a", "discovery-3", loader)).resolves.toEqual(discovery);
     expect(loader).toHaveBeenCalledTimes(1);
     expect(cache.readDiscovery("kube-a")).toMatchObject({ fresh: true, loading: false, requestCount: 1 });
   });
@@ -71,23 +76,22 @@ describe("KafkaResourceCache", () => {
   it("reloads expired entries and explicit invalidation prevents a stale response from winning", async () => {
     let now = 1_000;
     const cache = new KafkaResourceCache({ now: () => now, ttlMs: 100 });
-    const first = vi.fn(async () => [target]);
+    const first = vi.fn(async () => discovery);
 
     await cache.loadDiscovery("kube-a", "discovery-1", first);
     now += 101;
     await cache.loadDiscovery("kube-a", "discovery-2", first);
     expect(first).toHaveBeenCalledTimes(2);
 
-    const stale = deferred<DiscoveredKafkaInfo[]>();
+    const stale = deferred<KafkaDiscoveryDto>();
     cache.invalidateDiscovery("kube-a");
     const staleLoad = cache.loadDiscovery("kube-a", "discovery-3", () => stale.promise);
     cache.invalidateDiscovery("kube-a");
-    const currentTarget = { ...target, name: "current" };
-    await cache.loadDiscovery("kube-a", "discovery-4", async () => [currentTarget]);
-    stale.resolve([{ ...target, name: "stale" }]);
+    await cache.loadDiscovery("kube-a", "discovery-4", async () => discoveryOf("current"));
+    stale.resolve(discoveryOf("stale"));
     await staleLoad;
 
-    expect(cache.readDiscovery("kube-a").data).toEqual([currentTarget]);
+    expect(cache.readDiscovery("kube-a").data).toEqual(discoveryOf("current"));
     expect(cache.stats("kube-a").discoveryRequests).toBe(4);
   });
 
@@ -131,17 +135,16 @@ describe("KafkaResourceCache", () => {
 
   it("rejects a stale response across an A to B to A Kubernetes cluster switch", async () => {
     const cache = new KafkaResourceCache();
-    const stale = deferred<DiscoveredKafkaInfo[]>();
+    const stale = deferred<KafkaDiscoveryDto>();
     const staleLoad = cache.loadDiscovery("kube-a", "discovery-stale", () => stale.promise);
 
     cache.activateKubernetesCluster("kube-b");
     cache.activateKubernetesCluster("kube-a");
-    const currentTarget = { ...target, name: "current" };
-    await cache.loadDiscovery("kube-a", "discovery-current", async () => [currentTarget]);
-    stale.resolve([{ ...target, name: "stale" }]);
+    await cache.loadDiscovery("kube-a", "discovery-current", async () => discoveryOf("current"));
+    stale.resolve(discoveryOf("stale"));
     await staleLoad;
 
-    expect(cache.readDiscovery("kube-a").data).toEqual([currentTarget]);
+    expect(cache.readDiscovery("kube-a").data).toEqual(discoveryOf("current"));
   });
 
   it("invalidates only the selected target metadata", async () => {

@@ -1,4 +1,5 @@
 import { Main } from "@freelensapp/extensions";
+import { servedVersion } from "./kafka/served-version";
 
 import type { CustomResourceRef, KubeConfigMap, KubeObject, KubeReader, KubeSecret } from "./kafka/kube-reader";
 
@@ -14,15 +15,17 @@ export function createCatalogKubeReader(clusterId: string): KubeReader {
     async listCustomResources(ref: CustomResourceRef, namespace) {
       // Querying a not-installed CR type returns a generic "Unknown error" (and a GET on a
       // missing CRD 404s the same way), so instead LIST the CRDs (always succeeds) and check
-      // the target CRD is present — a missing operator (e.g. no Strimzi) then reads as empty.
+      // the target CRD is present — a missing operator (e.g. no Strimzi) then reads as empty. A
+      // version the CRD does not serve fails with that same error, so the CRD gives the version too.
       const crdName = `${ref.plural}.${ref.group}`;
       const crds = await Main.K8s.queryCluster<KubeObject>(clusterId, {
         apiVersion: "apiextensions.k8s.io/v1",
         kind: "CustomResourceDefinition",
       });
-      if (!crds.some((crd) => crd.metadata?.name === crdName)) return [];
+      const crd = crds.find((candidate) => candidate.metadata?.name === crdName);
+      if (!crd) return [];
       return Main.K8s.queryCluster<KubeObject>(clusterId, {
-        apiVersion: `${ref.group}/${ref.version}`,
+        apiVersion: `${ref.group}/${servedVersion(ref, crd)}`,
         kind: ref.kind,
         namespace,
       });

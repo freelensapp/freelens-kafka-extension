@@ -5,7 +5,7 @@
 # connect can port-forward it, read metadata, and render the broker drill-in.
 #
 # Requires the fake CRD (strimzi-crd-kind.yaml) applied first.
-apiVersion: kafka.strimzi.io/v1beta2
+apiVersion: kafka.strimzi.io/v1
 kind: Kafka
 metadata:
   name: my-cluster

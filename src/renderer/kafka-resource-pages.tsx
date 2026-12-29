@@ -36,6 +36,7 @@ import type {
   DiscoveredKafkaInfo,
   DiscoverRequest,
   KafkaConfigEntryDto,
+  KafkaDiscoveryDto,
   KafkaProgressEvent,
   OverviewRequest,
 } from "../common/ipc";
@@ -48,7 +49,7 @@ export interface KafkaResourcePageDependencies {
   writeSettings: KafkaWriteSettingsStore;
   kubernetesClusterId?: string;
   resourceCache: KafkaResourceCache;
-  discover: (request?: DiscoverRequest) => Promise<DiscoveredKafkaInfo[]>;
+  discover: (request?: DiscoverRequest) => Promise<KafkaDiscoveryDto>;
   overview: (request: OverviewRequest) => Promise<ClusterOverviewDto>;
   reachability: (bootstraps: string[]) => Promise<Record<string, boolean>>;
   subscribeProgress: (listener: (progress: KafkaProgressEvent) => void) => () => void;
@@ -139,7 +140,7 @@ export function useKafkaResourcePage({
   const [clusterState, setClusterState] = useState<ClusterLoadState>(() => {
     const cached = resourceCache.readDiscovery(cacheKey);
     const catalog = new KafkaClusterCatalogStore(persistentState).targets(cacheKey);
-    const clusters = cached.data ?? catalog;
+    const clusters = cached.data?.kafkas ?? catalog;
     return {
       cacheKey,
       loading: false,
@@ -185,7 +186,7 @@ export function useKafkaResourcePage({
   useEffect(() => {
     const cached = resourceCache.readDiscovery(cacheKey);
     const catalog = new KafkaClusterCatalogStore(persistentState).targets(cacheKey);
-    const clusters = cached.data ?? catalog;
+    const clusters = cached.data?.kafkas ?? catalog;
     discoveryOperationId.current = undefined;
     setDiscoveryProgress(undefined);
     setClusterState({

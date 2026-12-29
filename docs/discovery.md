@@ -20,6 +20,7 @@ Turns "a connected Kubernetes cluster" into the inputs the P1 engine needs —
 | File                                                                                  | Role                                                                                                                                |
 | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | [`src/main/kafka/kube-reader.ts`](../src/main/kafka/kube-reader.ts)                   | `KubeReader` seam (`listCustomResources`/`listPods`/`listServices`/`listWorkloads`/`getConfigMap`/`getSecret`) + client-node impl.  |
+| [`src/main/kafka/served-version.ts`](../src/main/kafka/served-version.ts)             | `servedVersion`: the version to read a custom resource at, from what its definition serves.                                         |
 | [`src/main/kafka/discovery.ts`](../src/main/kafka/discovery.ts)                       | `discoverStrimziKafkas`, `discoverKafkaServices`, `discoverWorkloadKafkas`, `discoverAllKafkas`, `classifyProvider` + pure parsers. |
 | [`src/main/kafka/credentials.ts`](../src/main/kafka/credentials.ts)                   | `resolveStrimziCredentials` + pure `parseClusterCa`/`parseScram`/`parseMtls`.                                                       |
 | [`src/main/kafka/external-credentials.ts`](../src/main/kafka/external-credentials.ts) | External workload env/Secret TLS, PLAIN, SCRAM and mTLS resolver + override merger.                                                 |
@@ -48,14 +49,17 @@ Two implementations satisfy the seam (unit tests inject an in-memory fake):
   — direct `@kubernetes/client-node` against a real kubeconfig. Used by the KinD and real-cluster itests only:
   on Freelens v2 the requests carry no kubeconfig (SPEC-019, REQ-224).
 
-`CustomResourceRef` is `{ group, version, plural, kind }`: client-node needs the `plural`, `Main.K8s`
-needs the `kind`. All parsing is pure and separated from I/O for testability.
+`CustomResourceRef` is `{ group, versions, plural, kind }`: client-node needs the `plural`, `Main.K8s`
+needs the `kind`. Both readers take the version from the `CustomResourceDefinition`: the first of `versions`
+that it serves (`servedVersion`), or an `UnsupportedVersionError` that names the served ones when it serves none
+of them. All parsing is pure and separated from I/O for testability.
 
 ## Strimzi discovery
 
 `discoverStrimziKafkas(reader, namespace?)` → `DiscoveredKafka[]`:
 
-- Lists `kafka.strimzi.io/v1beta2` `Kafka` CRs.
+- Lists the `Kafka` CRs of `kafka.strimzi.io` at `v1`, or at `v1beta2` when the cluster does not serve `v1`: Strimzi
+  serves `v1` since 0.49 and no longer serves `v1beta2` since 1.0. The fields read here are the same in both.
 - Chooses an **internal** listener (plaintext first, else TLS); `bootstrap` from `status.listeners[].bootstrapServers`.
 - Lists broker pods via `strimzi.io/cluster=<name>`, **excludes** `strimzi.io/broker-role=false` (controllers), and derives `brokerId` from the pod-name suffix — sorted.
 
@@ -86,6 +90,8 @@ surface **external/managed** Kafka (MSK, Confluent, …) that has no in-cluster 
 duplicates (a Strimzi cluster's own `Service`s by owner-name prefix, and any candidate whose bootstrap
 `host:port` is already listed). The `discover` IPC returns this and the Overview renders a **Source**
 column. `listWorkloads`/`listServices` list **cluster-wide** (namespace omitted) via `Main.K8s`.
+When the cluster serves the Strimzi `Kafka` in neither version, the scan returns what the other sources found and,
+in `strimziError`, the reason; the Clusters page shows it until the next scan.
 
 > **Verified on Freelens 1.10.3.** A kind cluster with pods referencing MSK (via `env` **and** an
 > `envFrom` `ConfigMap`) plus a non-Strimzi `redpanda` `Service` surfaced both an `MSK · external` row and

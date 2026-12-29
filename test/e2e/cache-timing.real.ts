@@ -111,8 +111,9 @@ async function main(): Promise<void> {
 
   const coldDiscovery = await timed(() =>
     cache.loadDiscovery(context, "real-discovery-cold", async () => {
-      rawDiscovered = await withTimeout(discoverAllKafkas(reader), 180_000, "Kubernetes discovery");
-      return rawDiscovered.map(toDto);
+      const { kafkas } = await withTimeout(discoverAllKafkas(reader), 180_000, "Kubernetes discovery");
+      rawDiscovered = kafkas;
+      return { kafkas: kafkas.map(toDto) };
     }),
   );
   const warmDiscovery = await timed(() =>
@@ -121,7 +122,7 @@ async function main(): Promise<void> {
     }),
   );
 
-  const bootstraps = coldDiscovery.value.map((target) => target.bootstrap);
+  const bootstraps = coldDiscovery.value.kafkas.map((target) => target.bootstrap);
   const coldReachability = await timed(() =>
     cache.loadReachability(context, bootstraps, async (missingBootstraps) => {
       const entries = await Promise.all(
@@ -174,7 +175,7 @@ async function main(): Promise<void> {
   const evidence = {
     context,
     mode: "read-only",
-    targetCount: coldDiscovery.value.length,
+    targetCount: coldDiscovery.value.kafkas.length,
     reachableCount: Object.values(coldReachability.value).filter(Boolean).length,
     brokerCount: warmMetadata.value.brokers.length,
     topicCount: warmMetadata.value.topics.length,
