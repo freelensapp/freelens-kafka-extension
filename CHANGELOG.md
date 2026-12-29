@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## v2.0.1 - 2026-12-29
+
+### Changed
+
+- The extension needs Freelens 2.1 or later: the manifest declares `engines.freelens: ^2.1.0`. Freelens 2.0 users stay on 2.0.0 (#124).
 
 ### Fixed
 
